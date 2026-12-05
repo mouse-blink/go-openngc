@@ -23,22 +23,24 @@ jobs:
           go-version: '1.26'
           cache: true
 
-      # gooze needs Go 1.27.3 to build. setup-go sets GOTOOLCHAIN=local, so pick
-      # the toolchain for this one command; the tests still run on Go 1.26.
+      # gooze needs Go 1.27.3 to build; the tests still run on Go 1.26.
       - name: Install gooze
-        run: GOTOOLCHAIN=go1.27.3 go install gooze.dev/pkg/gooze@v1.3.0
+        run: GOTOOLCHAIN=go1.27.3 go install gooze.dev/pkg/gooze@v1.8.0
 
-      # Pull requests: mutate only the changed lines, report only.
-      # The generated catalog is skipped.
+      # Pull requests: mutate the changed lines; fails under gooze.yaml's threshold.diff.
       - name: Mutation testing (changed lines)
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: gooze run -x '_generated\.go$' --diff "origin/$BASE_REF" ./...
+        run: |
+          rc=0
+          gooze run --diff "origin/$BASE_REF" ./... || rc=$?
+          gooze report view -o .gooze-reports/run --format github || true
+          exit "$rc"
 
       # Run the workflow by hand to mutate the whole module.
       - name: Mutation testing (whole module)
         if: github.event_name == 'workflow_dispatch'
         run: |
-          gooze run -p 2 -x '_generated\.go$' ./...
+          gooze run ./...
           gooze report view
